@@ -1085,21 +1085,36 @@
         setSourceImage(canvas.toDataURL("image/png"));
       };
 
+      // 检测是否是 iOS
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+
       const copyImage = async (dataUrl, button) => {
-        if (!navigator.clipboard || !window.ClipboardItem) {
-          button.textContent = "不支持";
-          setTimeout(() => { button.textContent = "复制"; }, 1200);
+        // iOS 不支持复制图片到剪贴板，提示长按保存
+        if (isIOS) {
+          button.textContent = "长按图片保存";
+          setTimeout(() => { button.textContent = "复制"; }, 2000);
           return;
         }
-        try {
-          const blob = await (await fetch(dataUrl)).blob();
-          await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
-          button.textContent = "已复制";
-          setTimeout(() => { button.textContent = "复制"; }, 1200);
-        } catch (error) {
-          button.textContent = "失败";
-          setTimeout(() => { button.textContent = "复制"; }, 1200);
+
+        // 桌面浏览器使用 ClipboardItem
+        if (navigator.clipboard && window.ClipboardItem) {
+          try {
+            const response = await fetch(dataUrl);
+            const blob = await response.blob();
+            const pngBlob = new Blob([blob], { type: 'image/png' });
+            await navigator.clipboard.write([
+              new ClipboardItem({ 'image/png': pngBlob })
+            ]);
+            button.textContent = "已复制";
+            setTimeout(() => { button.textContent = "复制"; }, 1200);
+            return;
+          } catch (e) {
+            console.log('Copy failed:', e);
+          }
         }
+
+        button.textContent = "长按图片保存";
+        setTimeout(() => { button.textContent = "复制"; }, 2000);
       };
 
       const drawSlices = () => {
