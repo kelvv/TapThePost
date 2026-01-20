@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>TapThePost - X 图片裁切工具</title>
+    <meta name="description" content="将图片裁切成 X (Twitter) 预览拼图格式，支持四合一、二合一、垂直长图" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>" />
+    <style>
+      :root {
+        --bg: #f6f6f6;
+        --bg-strong: #ffffff;
+        --fg: #0d0d0d;
+        --muted: #6c6c6c;
+        --line: #0d0d0d;
+        --line-soft: #d9d9d9;
+        --shadow: 0 18px 40px rgba(0, 0, 0, 0.08);
+        --radius: 16px;
+        --gap: 16px;
+        --accent: #1d9bf0;
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      body {
+        margin: 0;
+        color: var(--fg);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        background-image: radial-gradient(rgba(0, 0, 0, 0.05) 0.6px, transparent 0.6px),
+          linear-gradient(135deg, #f9f9f9 0%, #ededed 100%);
+        background-size: 14px 14px, cover;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+
+      button, input, select {
+        font-family: inherit;
+      }
+
+      .page {
+        width: 100%;
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+
+      @media (min-width: 768px) {
+        .page {
+          padding: 20px 40px;
+          gap: 20px;
+        }
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .title {
+        font-size: 24px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      @media (min-width: 768px) {
+        .title {
+          font-size: 28px;
+        }
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .icon-link {
+        width: 36px;
+        height: 36px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #fff;
+        color: var(--fg);
+        text-decoration: none;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .icon-link:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+      }
+
+      .icon-link svg {
+        width: 16px;
+        height: 16px;
+        display: block;
+        fill: currentColor;
+      }
+
+      /* 移动端：单列布局 */
+      .workspace {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        flex: 1;
+      }
+
+      /* 桌面端：三列布局 */
+      @media (min-width: 1024px) {
+        .workspace {
+          display: grid;
+          grid-template-columns: minmax(280px, 320px) minmax(0, 1fr) minmax(240px, 320px);
+          gap: 18px;
+          align-items: start;
+        }
+      }
+
+      .panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .card {
+        position: relative;
+        background: var(--bg-strong);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 14px;
+        box-shadow: var(--shadow);
+      }
+
+      @media (min-width: 768px) {
+        .card {
+          padding: 16px;
+        }
+      }
+
+      .card-title {
+        font-size: 13px;
+        font-weight: 600;
+        margin: 0 0 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+      }
+
+      .upload-area {
+        border: 2px dashed var(--line-soft);
+        border-radius: 12px;
+        padding: 24px 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        text-align: center;
+        background: #fbfbfb;
+        transition: border-color 0.2s ease, background 0.2s ease;
+      }
+
+      .upload-area.dragging {
+        border-color: var(--accent);
+        background: #f0f8ff;
+      }
+
+      .upload-area input {
+        display: none;
+      }
+
+      .upload-icon {
+        font-size: 36px;
+      }
+
+      .upload-hint {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .upload-actions {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        padding: 10px 16px;
+        background: var(--fg);
+        color: #fff;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 500;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        touch-action: manipulation;
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+      }
+
+      .btn:active {
+        transform: scale(0.98);
+      }
+
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+      }
+
+      .btn.ghost {
+        background: transparent;
+        color: var(--fg);
+      }
+
+      .btn.accent {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+
+      /* 方案选择 - 移动端横向滚动 */
+      .scheme-grid {
+        display: flex;
+        gap: 10px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+
+      .scheme-grid::-webkit-scrollbar {
+        display: none;
+      }
+
+      @media (min-width: 1024px) {
+        .scheme-grid {
+          display: grid;
+          gap: 10px;
+          overflow: visible;
+        }
+      }
+
+      .scheme-card {
+        flex-shrink: 0;
+        width: 140px;
+      }
+
+      @media (min-width: 1024px) {
+        .scheme-card {
+          width: auto;
+        }
+      }
+
+      .scheme-card input {
+        display: none;
+      }
+
+      .scheme-body {
+        border: 1px solid var(--line-soft);
+        border-radius: 12px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        background: #fff;
+        cursor: pointer;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        height: 100%;
+      }
+
+      .scheme-card input:checked + .scheme-body {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px rgba(29, 155, 240, 0.2);
+      }
+
+      .scheme-head {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .scheme-tag {
+        font-size: 11px;
+        color: var(--muted);
+        display: none;
+      }
+
+      @media (min-width: 1024px) {
+        .scheme-tag {
+          display: block;
+        }
+      }
+
+      .scheme-mini {
+        display: grid;
+        gap: 2px;
+        width: 60px;
+        height: 36px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+
+      .scheme-mini div {
+        background: #e8e8e8;
+      }
+
+      .scheme-mini.nine {
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(3, 1fr);
+        width: 42px;
+        height: 42px;
+      }
+
+      .scheme-mini.quad {
+        grid-template-columns: repeat(2, 1fr);
+        grid-template-rows: repeat(2, 1fr);
+      }
+
+      .scheme-mini.duo {
+        grid-template-columns: repeat(2, 1fr);
+        grid-template-rows: 1fr;
+      }
+
+      .scheme-mini.vertical {
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(4, 1fr);
+        width: 24px;
+        height: 48px;
+      }
+
+      /* 合并输出开关 */
+      .merge-toggle {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line-soft);
+      }
+
+      .toggle-label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      .toggle-label input {
+        display: none;
+      }
+
+      .toggle-switch {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        background: #ccc;
+        border-radius: 12px;
+        transition: background 0.2s ease;
+      }
+
+      .toggle-switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 20px;
+        height: 20px;
+        background: #fff;
+        border-radius: 50%;
+        transition: transform 0.2s ease;
+      }
+
+      .toggle-label input:checked + .toggle-switch {
+        background: var(--accent);
+      }
+
+      .toggle-label input:checked + .toggle-switch::after {
+        transform: translateX(20px);
+      }
+
+      .toggle-text {
+        color: var(--fg);
+      }
+
+      /* 调整控件 */
+      .controls {
+        display: grid;
+        gap: 12px;
+      }
+
+      .control-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 13px;
+      }
+
+      .control-row input[type="range"] {
+        flex: 1;
+        accent-color: var(--accent);
+        height: 6px;
+      }
+
+      .control-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .control-actions button {
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        padding: 8px 12px;
+        background: #fff;
+        cursor: pointer;
+        font-size: 13px;
+        touch-action: manipulation;
+      }
+
+      .control-actions button:active {
+        background: #f5f5f5;
+      }
+
+      .control-actions button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      /* 预览舞台 */
+      .stage-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .stage-wrap {
+        background: var(--bg-strong);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 12px;
+        box-shadow: var(--shadow);
+      }
+
+      .stage {
+        --stage-max-height: 40vh;
+        --grid-gap: 4px;
+        --stage-radius: 10px;
+        position: relative;
+        width: 100%;
+        max-width: min(100%, calc(var(--stage-max-height) * var(--stage-ratio, 1)));
+        aspect-ratio: var(--stage-ratio, 16 / 9);
+        background: #fff;
+        border-radius: var(--stage-radius);
+        overflow: hidden;
+        cursor: grab;
+        margin: 0 auto;
+        touch-action: none;
+      }
+
+      @media (min-width: 768px) {
+        .stage {
+          --stage-max-height: 50vh;
+          --grid-gap: 6px;
+        }
+      }
+
+      .stage:active {
+        cursor: grabbing;
+      }
+
+      .stage img {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: top left;
+        user-select: none;
+        pointer-events: none;
+      }
+
+      #source-image {
+        opacity: 0;
+        z-index: 0;
+      }
+
+      .tile-grid {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-columns: repeat(var(--cols, 1), 1fr);
+        grid-template-rows: repeat(var(--rows, 1), 1fr);
+        gap: var(--grid-gap);
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      .tile-cell {
+        position: relative;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid var(--line);
+      }
+
+      .tile-image {
+        width: auto;
+        height: auto;
+      }
+
+      .stage-placeholder {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        color: var(--muted);
+        background: repeating-linear-gradient(
+          135deg,
+          #fafafa 0px,
+          #fafafa 10px,
+          #f2f2f2 10px,
+          #f2f2f2 20px
+        );
+        transition: opacity 0.2s ease;
+        z-index: 2;
+      }
+
+      .stage[data-loaded="true"] .stage-placeholder {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* 裁切按钮 - 移动端固定底部 */
+      .crop-action {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        padding: 12px 16px;
+        background: var(--bg-strong);
+        border-top: 1px solid var(--line-soft);
+        z-index: 100;
+      }
+
+      @media (min-width: 1024px) {
+        .crop-action {
+          position: static;
+          padding: 0;
+          background: transparent;
+          border-top: none;
+        }
+      }
+
+      .primary-action {
+        width: 100%;
+        border-radius: 12px;
+        padding: 14px 16px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      /* 结果面板 */
+      .results-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-bottom: 80px;
+      }
+
+      @media (min-width: 1024px) {
+        .results-panel {
+          padding-bottom: 0;
+        }
+      }
+
+      .results {
+        display: grid;
+        gap: 10px;
+        background: var(--bg-strong);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 14px;
+        box-shadow: var(--shadow);
+      }
+
+      .results-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .results-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .output-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        align-content: start;
+      }
+
+      .output-grid.nine-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .output-grid.vertical-stack {
+        grid-template-columns: minmax(120px, 160px);
+        justify-content: center;
+      }
+
+      @media (min-width: 1024px) {
+        .output-grid.vertical-stack {
+          justify-content: start;
+        }
+      }
+
+      .output-card {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px;
+        display: grid;
+        gap: 8px;
+        background: #fff;
+      }
+
+      .output-card img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border-radius: 6px;
+        border: 1px solid var(--line-soft);
+        background: #fafafa;
+      }
+
+      .output-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .output-meta a,
+      .output-meta button {
+        flex: 1;
+        color: var(--fg);
+        text-decoration: none;
+        border: 1px solid var(--line);
+        padding: 8px;
+        border-radius: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 11px;
+        background: #fff;
+        cursor: pointer;
+        text-align: center;
+        touch-action: manipulation;
+      }
+
+      .output-meta a:active,
+      .output-meta button:active {
+        background: #f5f5f5;
+      }
+
+      .output-empty {
+        grid-column: 1 / -1;
+        min-height: 100px;
+        border: 1px dashed var(--line-soft);
+        border-radius: 10px;
+        background: #fafafa;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      /* 手势缩放提示 */
+      .pinch-hint {
+        display: none;
+        font-size: 12px;
+        color: var(--muted);
+        text-align: center;
+        padding: 4px;
+      }
+
+      @media (max-width: 1023px) {
+        .pinch-hint {
+          display: block;
+        }
+        .zoom-control {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <div class="title">
+          <span>✂️</span>
+          <span>TapThePost</span>
+        </div>
+        <div class="header-actions">
+          <a class="icon-link" href="https://github.com/kelvv/TapThePost" target="_blank" rel="noopener" aria-label="GitHub">
+            <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+            </svg>
+          </a>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- 左侧控制面板 -->
+        <section class="panel">
+          <!-- 上传卡片 -->
+          <div class="card" id="upload-card">
+            <h2 class="card-title">上传图片</h2>
+            <div class="upload-area" id="upload-area">
+              <input id="file-input" type="file" accept="image/*" />
+              <div class="upload-icon">📷</div>
+              <div class="upload-actions">
+                <button class="btn" id="select-btn" type="button">选择图片</button>
+                <button class="btn ghost" id="paste-btn" type="button">粘贴</button>
+              </div>
+              <div class="upload-hint">或拖拽图片到此处</div>
+            </div>
+          </div>
+
+          <!-- 方案选择 -->
+          <div class="card" id="selection-card">
+            <h2 class="card-title">裁切方案</h2>
+            <div class="scheme-grid">
+              <label class="scheme-card">
+                <input type="radio" name="scheme" value="nine" checked />
+                <div class="scheme-body">
+                  <div class="scheme-head">九宫格</div>
+                  <div class="scheme-tag">微信朋友圈 3×3</div>
+                  <div class="scheme-mini nine">
+                    <div></div><div></div><div></div>
+                    <div></div><div></div><div></div>
+                    <div></div><div></div><div></div>
+                  </div>
+                </div>
+              </label>
+
+              <label class="scheme-card">
+                <input type="radio" name="scheme" value="quad" />
+                <div class="scheme-body">
+                  <div class="scheme-head">四合一</div>
+                  <div class="scheme-tag">2×2 网格拼图</div>
+                  <div class="scheme-mini quad">
+                    <div></div><div></div><div></div><div></div>
+                  </div>
+                </div>
+              </label>
+
+              <label class="scheme-card">
+                <input type="radio" name="scheme" value="duo" />
+                <div class="scheme-body">
+                  <div class="scheme-head">二合一</div>
+                  <div class="scheme-tag">1×2 横向拼图</div>
+                  <div class="scheme-mini duo">
+                    <div></div><div></div>
+                  </div>
+                </div>
+              </label>
+
+              <label class="scheme-card">
+                <input type="radio" name="scheme" value="vertical" />
+                <div class="scheme-body">
+                  <div class="scheme-head">长图</div>
+                  <div class="scheme-tag">4×1 垂直拼图</div>
+                  <div class="scheme-mini vertical">
+                    <div></div><div></div><div></div><div></div>
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            <!-- 合并输出开关 -->
+            <div class="merge-toggle">
+              <label class="toggle-label">
+                <input type="checkbox" id="merge-checkbox" />
+                <span class="toggle-switch"></span>
+                <span class="toggle-text">合并成一张图</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 调整控件 -->
+          <div class="card" id="adjust-card">
+            <h2 class="card-title">调整</h2>
+            <div class="controls">
+              <div class="control-row zoom-control">
+                <span>缩放</span>
+                <input id="zoom-range" type="range" min="1" max="3" step="0.01" value="1" />
+                <span id="zoom-value">1.00x</span>
+              </div>
+              <div class="pinch-hint">双指缩放 · 单指拖动</div>
+              <div class="control-actions">
+                <button type="button" id="fit-btn">适配</button>
+                <button type="button" id="center-btn">居中</button>
+                <button type="button" id="rotate-btn" disabled>旋转</button>
+                <button type="button" id="mirror-btn" disabled>镜像</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 预览舞台 -->
+        <section class="stage-panel">
+          <div class="stage-wrap">
+            <div class="stage" id="stage" data-loaded="false">
+              <div class="tile-grid" id="tile-grid"></div>
+              <img id="source-image" alt="uploaded" />
+              <div class="stage-placeholder">预览区域</div>
+            </div>
+          </div>
+
+          <!-- 桌面端裁切按钮 -->
+          <div class="card crop-action">
+            <button class="btn accent primary-action" id="crop-btn" disabled>确认裁切</button>
+          </div>
+        </section>
+
+        <!-- 结果面板 -->
+        <section class="results-panel">
+          <div class="results">
+            <div class="results-header">
+              <h2 class="results-title">裁切结果</h2>
+            </div>
+            <div class="output-grid" id="output-grid">
+              <div class="output-empty">裁切后的图片将显示在这里</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const schemes = {
+        nine: { id: "nine", name: "九宫格", cols: 3, rows: 3, cellW: 300, cellH: 300 },
+        quad: { id: "quad", name: "四合一", cols: 2, rows: 2, cellW: 257, cellH: 144.13 },
+        duo: { id: "duo", name: "二合一", cols: 2, rows: 1, cellW: 257, cellH: 290.25 },
+        vertical: { id: "vertical", name: "垂直长图", cols: 1, rows: 4, cellW: 300, cellH: 300 },
+      };
+
+      const state = {
+        scheme: schemes.nine,
+        mergeOutput: false, // 是否合并输出
+        imageLoaded: false,
+        originalImage: null,
+        rotation: 0,
+        mirror: false,
+        imgWidth: 0,
+        imgHeight: 0,
+        scale: 1,
+        minScale: 1,
+        maxScale: 3,
+        offsetX: 0,
+        offsetY: 0,
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        dragOriginX: 0,
+        dragOriginY: 0,
+        // 触摸缩放
+        pinching: false,
+        pinchStartDist: 0,
+        pinchStartScale: 1,
+      };
+
+      const fileInput = document.getElementById("file-input");
+      const uploadArea = document.getElementById("upload-area");
+      const selectBtn = document.getElementById("select-btn");
+      const pasteBtn = document.getElementById("paste-btn");
+      const stage = document.getElementById("stage");
+      const sourceImage = document.getElementById("source-image");
+      const zoomRange = document.getElementById("zoom-range");
+      const zoomValue = document.getElementById("zoom-value");
+      const fitBtn = document.getElementById("fit-btn");
+      const centerBtn = document.getElementById("center-btn");
+      const rotateBtn = document.getElementById("rotate-btn");
+      const mirrorBtn = document.getElementById("mirror-btn");
+      const cropBtn = document.getElementById("crop-btn");
+      const tileGrid = document.getElementById("tile-grid");
+      const outputGrid = document.getElementById("output-grid");
+      const mergeCheckbox = document.getElementById("merge-checkbox");
+
+      const tiles = [];
+      const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+      const getGridGap = () => {
+        const value = getComputedStyle(stage).getPropertyValue("--grid-gap");
+        return parseFloat(value) || 0;
+      };
+
+      const getContentMetrics = () => {
+        const rect = stage.getBoundingClientRect();
+        const gap = getGridGap();
+        const { cols, rows } = state.scheme;
+        const contentW = rect.width - gap * (cols - 1);
+        const contentH = rect.height - gap * (rows - 1);
+        const cellW = contentW / cols;
+        const cellH = contentH / rows;
+        return { rect, gap, cols, rows, contentW, contentH, cellW, cellH };
+      };
+
+      const setImageLoadedState = (loaded) => {
+        state.imageLoaded = loaded;
+        stage.dataset.loaded = loaded ? "true" : "false";
+        cropBtn.disabled = !loaded;
+        rotateBtn.disabled = !loaded;
+        mirrorBtn.disabled = !loaded;
+      };
+
+      const renderTiles = () => {
+        tileGrid.innerHTML = "";
+        tiles.length = 0;
+        const { cols, rows } = state.scheme;
+        tileGrid.style.setProperty("--cols", cols.toString());
+        tileGrid.style.setProperty("--rows", rows.toString());
+
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < cols; col++) {
+            const cell = document.createElement("div");
+            cell.className = "tile-cell";
+            const radius = "var(--stage-radius)";
+            if (row === 0 && col === 0) cell.style.borderTopLeftRadius = radius;
+            if (row === 0 && col === cols - 1) cell.style.borderTopRightRadius = radius;
+            if (row === rows - 1 && col === 0) cell.style.borderBottomLeftRadius = radius;
+            if (row === rows - 1 && col === cols - 1) cell.style.borderBottomRightRadius = radius;
+
+            const img = document.createElement("img");
+            img.className = "tile-image";
+            img.alt = "";
+            img.draggable = false;
+            cell.appendChild(img);
+            tileGrid.appendChild(cell);
+            tiles.push({ row, col, img });
+          }
+        }
+
+        if (state.imageLoaded) updateTileSources();
+        updateTileTransforms();
+      };
+
+      const setStageRatio = () => {
+        const { cols, rows, cellW, cellH } = state.scheme;
+        const ratio = (cellW / cellH) * (cols / rows);
+        stage.style.setProperty("--stage-ratio", ratio.toString());
+      };
+
+      const updateTileSources = () => {
+        const src = sourceImage.src;
+        tiles.forEach((tile) => { tile.img.src = src; });
+      };
+
+      const updateTileTransforms = () => {
+        if (!tiles.length) return;
+        const { cellW, cellH } = getContentMetrics();
+        tiles.forEach((tile) => {
+          const tileX = tile.col * cellW;
+          const tileY = tile.row * cellH;
+          tile.img.style.transform = `translate(${state.offsetX - tileX}px, ${state.offsetY - tileY}px) scale(${state.scale})`;
+        });
+      };
+
+      const updateZoomUI = () => {
+        zoomRange.value = state.scale.toFixed(3);
+        zoomValue.textContent = `${state.scale.toFixed(2)}x`;
+      };
+
+      const clampOffsets = () => {
+        const { contentW, contentH } = getContentMetrics();
+        const imgW = state.imgWidth * state.scale;
+        const imgH = state.imgHeight * state.scale;
+        state.offsetX = clamp(state.offsetX, contentW - imgW, 0);
+        state.offsetY = clamp(state.offsetY, contentH - imgH, 0);
+      };
+
+      const applyTransform = () => {
+        sourceImage.style.transform = `translate(${state.offsetX}px, ${state.offsetY}px) scale(${state.scale})`;
+        updateTileTransforms();
+      };
+
+      const fitImageToStage = () => {
+        const { contentW, contentH } = getContentMetrics();
+        state.minScale = Math.max(contentW / state.imgWidth, contentH / state.imgHeight);
+        state.maxScale = state.minScale * 3.5;
+        state.scale = state.minScale;
+        state.offsetX = (contentW - state.imgWidth * state.scale) / 2;
+        state.offsetY = (contentH - state.imgHeight * state.scale) / 2;
+        clampOffsets();
+        zoomRange.min = state.minScale.toFixed(3);
+        zoomRange.max = state.maxScale.toFixed(3);
+        updateZoomUI();
+        applyTransform();
+      };
+
+      const centerImage = () => {
+        const { contentW, contentH } = getContentMetrics();
+        state.offsetX = (contentW - state.imgWidth * state.scale) / 2;
+        state.offsetY = (contentH - state.imgHeight * state.scale) / 2;
+        clampOffsets();
+        applyTransform();
+      };
+
+      const zoomTo = (newScale, focusX, focusY) => {
+        const { rect, contentW, contentH } = getContentMetrics();
+        const fx = focusX ?? rect.width / 2;
+        const fy = focusY ?? rect.height / 2;
+        const imageX = (fx - state.offsetX) / state.scale;
+        const imageY = (fy - state.offsetY) / state.scale;
+        state.scale = clamp(newScale, state.minScale, state.maxScale);
+        state.offsetX = clamp(fx - imageX * state.scale, contentW - state.imgWidth * state.scale, 0);
+        state.offsetY = clamp(fy - imageY * state.scale, contentH - state.imgHeight * state.scale, 0);
+        clampOffsets();
+        applyTransform();
+        updateZoomUI();
+      };
+
+      const setOutputEmpty = () => {
+        outputGrid.innerHTML = '<div class="output-empty">裁切后的图片将显示在这里</div>';
+      };
+
+      const updateOutputLayout = () => {
+        outputGrid.classList.toggle("nine-grid", state.scheme.id === "nine" && !state.mergeOutput);
+        outputGrid.classList.toggle("vertical-stack", state.scheme.id === "vertical" && !state.mergeOutput);
+      };
+
+      const setSourceImage = (src) => {
+        sourceImage.onload = () => {
+          state.imgWidth = sourceImage.naturalWidth;
+          state.imgHeight = sourceImage.naturalHeight;
+          setImageLoadedState(true);
+          updateTileSources();
+          fitImageToStage();
+          setOutputEmpty();
+        };
+        sourceImage.src = src;
+      };
+
+      const applyRotation = () => {
+        if (!state.originalImage) return;
+        const angle = (state.rotation + 360) % 360;
+        const radians = (angle * Math.PI) / 180;
+        const swap = angle % 180 !== 0;
+        const canvas = document.createElement("canvas");
+        canvas.width = swap ? state.originalImage.height : state.originalImage.width;
+        canvas.height = swap ? state.originalImage.width : state.originalImage.height;
+        const ctx = canvas.getContext("2d");
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(radians);
+        ctx.scale(state.mirror ? -1 : 1, 1);
+        ctx.drawImage(state.originalImage, -state.originalImage.width / 2, -state.originalImage.height / 2);
+        setSourceImage(canvas.toDataURL("image/png"));
+      };
+
+      const copyImage = async (dataUrl, button) => {
+        if (!navigator.clipboard || !window.ClipboardItem) {
+          button.textContent = "不支持";
+          setTimeout(() => { button.textContent = "复制"; }, 1200);
+          return;
+        }
+        try {
+          const blob = await (await fetch(dataUrl)).blob();
+          await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+          button.textContent = "已复制";
+          setTimeout(() => { button.textContent = "复制"; }, 1200);
+        } catch (error) {
+          button.textContent = "失败";
+          setTimeout(() => { button.textContent = "复制"; }, 1200);
+        }
+      };
+
+      const drawSlices = () => {
+        if (!state.imageLoaded) return;
+        const { cols, rows, cellW, cellH } = getContentMetrics();
+        const { name, cellW: outputCellW, cellH: outputCellH } = state.scheme;
+        outputGrid.innerHTML = "";
+
+        if (state.mergeOutput) {
+          // 合并输出模式：拼成一张图
+          const gap = 6;
+          const totalW = cols * outputCellW + (cols - 1) * gap;
+          const totalH = rows * outputCellH + (rows - 1) * gap;
+
+          const mergedCanvas = document.createElement("canvas");
+          mergedCanvas.width = totalW;
+          mergedCanvas.height = totalH;
+          const mergedCtx = mergedCanvas.getContext("2d");
+          mergedCtx.fillStyle = "#ffffff";
+          mergedCtx.fillRect(0, 0, totalW, totalH);
+
+          for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+              const sx = (col * cellW - state.offsetX) / state.scale;
+              const sy = (row * cellH - state.offsetY) / state.scale;
+              const sw = cellW / state.scale;
+              const sh = cellH / state.scale;
+              const dx = col * (outputCellW + gap);
+              const dy = row * (outputCellH + gap);
+              mergedCtx.drawImage(sourceImage, sx, sy, sw, sh, dx, dy, outputCellW, outputCellH);
+            }
+          }
+
+          const dataUrl = mergedCanvas.toDataURL("image/png");
+          const card = document.createElement("div");
+          card.className = "output-card output-single";
+          const img = document.createElement("img");
+          img.src = dataUrl;
+          img.alt = `${name} 拼图`;
+          const meta = document.createElement("div");
+          meta.className = "output-meta";
+          const link = document.createElement("a");
+          link.href = dataUrl;
+          link.download = `tapthepost-${state.scheme.id}.png`;
+          link.textContent = "下载";
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.textContent = "复制";
+          copyBtn.addEventListener("click", () => copyImage(dataUrl, copyBtn));
+          meta.appendChild(link);
+          meta.appendChild(copyBtn);
+          card.appendChild(img);
+          card.appendChild(meta);
+          outputGrid.appendChild(card);
+        } else {
+          // 分开输出模式：多张图
+          let index = 0;
+          for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+              index++;
+              const sx = (col * cellW - state.offsetX) / state.scale;
+              const sy = (row * cellH - state.offsetY) / state.scale;
+              const sw = cellW / state.scale;
+              const sh = cellH / state.scale;
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(outputCellW));
+              canvas.height = Math.max(1, Math.round(outputCellH));
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(sourceImage, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+              const dataUrl = canvas.toDataURL("image/png");
+
+              const card = document.createElement("div");
+              card.className = "output-card";
+              const img = document.createElement("img");
+              img.src = dataUrl;
+              img.alt = `${name} 切片 ${index}`;
+              const meta = document.createElement("div");
+              meta.className = "output-meta";
+              const link = document.createElement("a");
+              link.href = dataUrl;
+              link.download = `tapthepost-${state.scheme.id}-${index}.png`;
+              link.textContent = "下载";
+              const copyBtn = document.createElement("button");
+              copyBtn.type = "button";
+              copyBtn.textContent = "复制";
+              copyBtn.addEventListener("click", () => copyImage(dataUrl, copyBtn));
+              meta.appendChild(link);
+              meta.appendChild(copyBtn);
+              card.appendChild(img);
+              card.appendChild(meta);
+              outputGrid.appendChild(card);
+            }
+          }
+        }
+      };
+
+      const loadFile = (file) => {
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          state.originalImage = img;
+          state.rotation = 0;
+          state.mirror = false;
+          applyRotation();
+        };
+        img.src = url;
+      };
+
+      // 事件绑定
+      fileInput.addEventListener("change", (e) => loadFile(e.target.files[0]));
+      selectBtn.addEventListener("click", () => fileInput.click());
+
+      uploadArea.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadArea.classList.add("dragging");
+      });
+      uploadArea.addEventListener("dragleave", () => uploadArea.classList.remove("dragging"));
+      uploadArea.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove("dragging");
+        loadFile(e.dataTransfer.files[0]);
+      });
+
+      document.addEventListener("paste", (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.kind === "file" && item.type.startsWith("image/")) {
+            loadFile(item.getAsFile());
+            break;
+          }
+        }
+      });
+
+      pasteBtn.addEventListener("click", async () => {
+        if (!navigator.clipboard?.read) {
+          pasteBtn.textContent = "不支持";
+          setTimeout(() => { pasteBtn.textContent = "粘贴"; }, 1200);
+          return;
+        }
+        try {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const type = item.types.find((t) => t.startsWith("image/"));
+            if (type) {
+              const blob = await item.getType(type);
+              loadFile(new File([blob], "clipboard.png", { type }));
+              pasteBtn.textContent = "已导入";
+              setTimeout(() => { pasteBtn.textContent = "粘贴"; }, 1200);
+              return;
+            }
+          }
+          pasteBtn.textContent = "无图片";
+          setTimeout(() => { pasteBtn.textContent = "粘贴"; }, 1200);
+        } catch {
+          pasteBtn.textContent = "失败";
+          setTimeout(() => { pasteBtn.textContent = "粘贴"; }, 1200);
+        }
+      });
+
+      document.querySelectorAll('input[name="scheme"]').forEach((input) => {
+        input.addEventListener("change", (e) => {
+          state.scheme = schemes[e.target.value];
+          setStageRatio();
+          renderTiles();
+          updateOutputLayout();
+          if (state.imageLoaded) {
+            fitImageToStage();
+            setOutputEmpty();
+          }
+        });
+      });
+
+      mergeCheckbox.addEventListener("change", (e) => {
+        state.mergeOutput = e.target.checked;
+        updateOutputLayout();
+        setOutputEmpty();
+      });
+
+      zoomRange.addEventListener("input", (e) => zoomTo(parseFloat(e.target.value)));
+      fitBtn.addEventListener("click", () => state.imageLoaded && fitImageToStage());
+      centerBtn.addEventListener("click", () => state.imageLoaded && centerImage());
+      rotateBtn.addEventListener("click", () => {
+        if (!state.originalImage) return;
+        state.rotation = (state.rotation + 90) % 360;
+        applyRotation();
+      });
+      mirrorBtn.addEventListener("click", () => {
+        state.mirror = !state.mirror;
+        applyRotation();
+      });
+      cropBtn.addEventListener("click", drawSlices);
+
+      // 鼠标拖拽
+      stage.addEventListener("mousedown", (e) => {
+        if (!state.imageLoaded) return;
+        state.dragging = true;
+        state.dragStartX = e.clientX;
+        state.dragStartY = e.clientY;
+        state.dragOriginX = state.offsetX;
+        state.dragOriginY = state.offsetY;
+      });
+
+      document.addEventListener("mousemove", (e) => {
+        if (!state.dragging) return;
+        state.offsetX = state.dragOriginX + e.clientX - state.dragStartX;
+        state.offsetY = state.dragOriginY + e.clientY - state.dragStartY;
+        clampOffsets();
+        applyTransform();
+      });
+
+      document.addEventListener("mouseup", () => { state.dragging = false; });
+
+      // 滚轮缩放
+      stage.addEventListener("wheel", (e) => {
+        if (!state.imageLoaded) return;
+        e.preventDefault();
+        const delta = -e.deltaY * 0.001;
+        const rect = stage.getBoundingClientRect();
+        zoomTo(state.scale * (1 + delta), e.clientX - rect.left, e.clientY - rect.top);
+      }, { passive: false });
+
+      // 触摸事件
+      let lastTouchDist = 0;
+      let lastTouchCenter = { x: 0, y: 0 };
+
+      const getTouchDist = (touches) => {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.hypot(dx, dy);
+      };
+
+      const getTouchCenter = (touches) => ({
+        x: (touches[0].clientX + touches[1].clientX) / 2,
+        y: (touches[0].clientY + touches[1].clientY) / 2,
+      });
+
+      stage.addEventListener("touchstart", (e) => {
+        if (!state.imageLoaded) return;
+
+        if (e.touches.length === 1) {
+          state.dragging = true;
+          state.dragStartX = e.touches[0].clientX;
+          state.dragStartY = e.touches[0].clientY;
+          state.dragOriginX = state.offsetX;
+          state.dragOriginY = state.offsetY;
+        } else if (e.touches.length === 2) {
+          state.dragging = false;
+          state.pinching = true;
+          state.pinchStartDist = getTouchDist(e.touches);
+          state.pinchStartScale = state.scale;
+          lastTouchCenter = getTouchCenter(e.touches);
+        }
+      }, { passive: true });
+
+      stage.addEventListener("touchmove", (e) => {
+        if (!state.imageLoaded) return;
+
+        if (state.pinching && e.touches.length === 2) {
+          e.preventDefault();
+          const dist = getTouchDist(e.touches);
+          const center = getTouchCenter(e.touches);
+          const rect = stage.getBoundingClientRect();
+          const newScale = state.pinchStartScale * (dist / state.pinchStartDist);
+          zoomTo(newScale, center.x - rect.left, center.y - rect.top);
+          lastTouchCenter = center;
+        } else if (state.dragging && e.touches.length === 1) {
+          state.offsetX = state.dragOriginX + e.touches[0].clientX - state.dragStartX;
+          state.offsetY = state.dragOriginY + e.touches[0].clientY - state.dragStartY;
+          clampOffsets();
+          applyTransform();
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchend", (e) => {
+        if (e.touches.length === 0) {
+          state.dragging = false;
+          state.pinching = false;
+        } else if (e.touches.length === 1) {
+          state.pinching = false;
+          state.dragging = true;
+          state.dragStartX = e.touches[0].clientX;
+          state.dragStartY = e.touches[0].clientY;
+          state.dragOriginX = state.offsetX;
+          state.dragOriginY = state.offsetY;
+        }
+      });
+
+      // 窗口大小变化
+      window.addEventListener("resize", () => {
+        if (state.imageLoaded) fitImageToStage();
+      });
+
+      // 初始化
+      setStageRatio();
+      renderTiles();
+      updateOutputLayout();
+      setOutputEmpty();
+    </script>
+  </body>
+</html>
